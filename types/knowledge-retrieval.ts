@@ -14,6 +14,15 @@ export interface KnowledgeBaseRetrievalResponse {
   response: KnowledgeBaseMessage[]
   activity: KnowledgeBaseActivityRecord[]
   references: KnowledgeBaseReference[]
+  /** Hotel demo result verified against the source index. Null means verification was unavailable. */
+  hotelRatingMatches?: HotelRatingMatch[] | null
+}
+
+export interface HotelRatingMatch {
+  referenceId: string
+  hotelName: string
+  rating: number
+  category: string
 }
 
 // ============================================================================
@@ -327,7 +336,7 @@ export function mapCitationsToReferences(
   const citations = parseInlineCitations(text)
   
   citations.forEach(citation => {
-    const reference = references.find(ref => ref.id === citation.refId)
+    const reference = references.find(ref => String(ref.id) === citation.refId)
     if (reference) {
       citationMap.set(citation.refId, reference)
     }

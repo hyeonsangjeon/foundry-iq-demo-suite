@@ -4,6 +4,7 @@ import * as React from 'react'
 import * as HoverCard from '@radix-ui/react-hover-card'
 import { KnowledgeBaseReference, KnowledgeBaseActivityRecord, isRetrievalActivity } from '@/types/knowledge-retrieval'
 import { cn, cleanTextSnippet } from '@/lib/utils'
+import { HotelSourceRating } from '@/components/hotel-source-rating'
 
 /**
  * Get background color class for source type icon
@@ -231,6 +232,7 @@ export function CitationHoverCard({
             </div>
           </div>
 
+          <HotelSourceRating reference={reference} />
           {/* Snippet */}
           {snippet && (
             <div className="text-xs text-fg-muted leading-relaxed line-clamp-3">

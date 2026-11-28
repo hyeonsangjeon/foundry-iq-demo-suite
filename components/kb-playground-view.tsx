@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import Link from 'next/link'
 import { getLocale, type Locale } from '@/lib/i18n'
+import { formatHotelRatingAnswer } from '@/lib/hotelRatingAnswer'
 import { t } from '@/lib/i18n/translations'
 import { Send20Regular, Bot20Regular, Person20Regular, Settings20Regular, Dismiss20Regular, Code20Regular, ArrowCounterclockwise20Regular, ArrowReset20Regular, ChevronRight20Regular, ChevronDown20Regular } from '@fluentui/react-icons'
 import { AgentAvatar } from '@/components/agent-avatar'
@@ -266,6 +267,7 @@ export function KBPlaygroundView({ preselectedAgent }: KBPlaygroundViewProps) {
   const [sourcesPanel, setSourcesPanel] = useState<{
     isOpen: boolean
     messageId: string | null
+    selectedReferenceId?: string
     references: Reference[]
     activity: Activity[]
     query?: string
@@ -293,6 +295,7 @@ export function KBPlaygroundView({ preselectedAgent }: KBPlaygroundViewProps) {
       rerankerThreshold?: number | null
       maxSubQueries?: number | null
       headers?: Record<string, string>
+      filterAddOn?: string | null
     }>
   }>({
     outputMode: 'answerSynthesis',
@@ -551,6 +554,9 @@ export function KBPlaygroundView({ preselectedAgent }: KBPlaygroundViewProps) {
 
         if (typeof param.rerankerThreshold === 'number') cleanedParam.rerankerThreshold = param.rerankerThreshold
         if (typeof param.maxSubQueries === 'number') cleanedParam.maxSubQueries = param.maxSubQueries
+        if (cleanedParam.kind === 'searchIndex' && 'filterAddOn' in param && param.filterAddOn) {
+          cleanedParam.filterAddOn = param.filterAddOn
+        }
 
         if (param.headers && Object.keys(param.headers).length > 0) {
           cleanedParam.headers = param.headers
@@ -591,7 +597,16 @@ export function KBPlaygroundView({ preselectedAgent }: KBPlaygroundViewProps) {
   }
 
   const addWebEvidence = async (query: string, response: KnowledgeBaseRetrievalResponse, signal: AbortSignal, turnstileToken: string | null, kbRequestStarted: number, startedAt: string) => {
-    if (!includeWebIq) return { ...response, webIq: undefined, internalTraceResponse: undefined }
+    if (!includeWebIq) {
+      if (response.hotelRatingMatches === undefined) return { ...response, webIq: undefined, internalTraceResponse: undefined }
+      const text = formatHotelRatingAnswer(response.hotelRatingMatches, locale)
+      return {
+        ...response,
+        response: [{ role: 'assistant' as const, content: [{ type: 'text' as const, text }] }],
+        webIq: undefined,
+        internalTraceResponse: response,
+      }
+    }
     const snapshot = structuredClone(response)
     const context = buildKbWebContext(snapshot)
     const generation = requestGeneration.current
@@ -847,10 +862,11 @@ export function KBPlaygroundView({ preselectedAgent }: KBPlaygroundViewProps) {
     setSourcesPanel({ isOpen: false, messageId: null, references: [], activity: [] })
   }
 
-  const handleOpenSourcesPanel = (messageId: string, references: Reference[], activity: Activity[], query?: string) => {
+  const handleOpenSourcesPanel = (messageId: string, references: Reference[], activity: Activity[], query?: string, selectedReferenceId?: string) => {
     setSourcesPanel({
       isOpen: true,
       messageId,
+      selectedReferenceId,
       references,
       activity,
       query
@@ -1206,7 +1222,7 @@ export function KBPlaygroundView({ preselectedAgent }: KBPlaygroundViewProps) {
                 locale={locale}
                 agent={selectedAgent}
                 showCostEstimates={showCostEstimates}
-                onOpenSources={(refs, activity, query) => handleOpenSourcesPanel(message.id, refs, activity, query)}
+                onOpenSources={(refs, activity, query, refId) => handleOpenSourcesPanel(message.id, refs, activity, query, refId)}
               />
             ))
           )}
@@ -1339,6 +1355,7 @@ export function KBPlaygroundView({ preselectedAgent }: KBPlaygroundViewProps) {
         activity={sourcesPanel.activity as any}
         query={sourcesPanel.query}
         messageId={sourcesPanel.messageId || ''}
+        selectedReferenceId={sourcesPanel.selectedReferenceId}
       />
 
       {/* Insight Popup - fixed bottom-right */}
@@ -1456,7 +1473,7 @@ function MessageBubble({ message, locale, agent, showCostEstimates, onOpenSource
   locale: Locale
   agent?: KnowledgeAgent
   showCostEstimates?: boolean
-  onOpenSources?: (refs: Reference[], activity: Activity[], query?: string) => void
+  onOpenSources?: (refs: Reference[], activity: Activity[], query?: string, refId?: string) => void
 }) {
   const isUser = message.role === 'user'
   const [traceExpanded, setTraceExpanded] = useState(false)
@@ -1525,8 +1542,7 @@ function MessageBubble({ message, locale, agent, showCostEstimates, onOpenSource
                     text={content.text}
                     references={message.references as any}
                     activity={message.activity as any}
-                    messageId={message.id}
-                    onActivate={() => onOpenSources?.(regularRefs, message.activity || [], firstText?.type === 'text' ? firstText.text : undefined)}
+                    onActivate={(_, ref) => onOpenSources?.(regularRefs, message.activity || [], firstText?.type === 'text' ? firstText.text : undefined, String(ref.id))}
                   />
                 </div>
               )

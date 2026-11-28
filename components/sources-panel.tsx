@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { X } from 'lucide-react'
 import { KnowledgeBaseReference, KnowledgeBaseActivityRecord } from '@/types/knowledge-retrieval'
 import { RetrievalJourney } from '@/components/retrieval-journey'
+import { HotelSourceRating } from '@/components/hotel-source-rating'
 import { cn, cleanTextSnippet } from '@/lib/utils'
 import { Open20Regular } from '@fluentui/react-icons'
 
@@ -36,6 +37,7 @@ interface SourcesPanelProps {
   activity: KnowledgeBaseActivityRecord[]
   query?: string
   messageId: string | number
+  selectedReferenceId?: string
 }
 
 /**
@@ -147,7 +149,8 @@ export function SourcesPanel({
   references,
   activity,
   query,
-  messageId
+  messageId,
+  selectedReferenceId
 }: SourcesPanelProps) {
   const [width, setWidth] = useState(420)
   const [isResizing, setIsResizing] = useState(false)
@@ -198,16 +201,23 @@ export function SourcesPanel({
     }
   }, [isResizing])
 
-  // Deduplicate references by URL/key
+  // Keep one card per document, using the cited passage when a document has several.
   const uniqueRefs = React.useMemo(() => {
-    const seen = new Set<string>()
-    return references.filter(ref => {
+    const byDocument = new Map<string, KnowledgeBaseReference>()
+    for (const ref of references) {
       const key = (ref as any).blobUrl || (ref as any).url || (ref as any).webUrl || (ref as any).docUrl || (ref as any).docKey || ref.id
-      if (seen.has(key)) return false
-      seen.add(key)
-      return true
-    })
-  }, [references])
+      if (!byDocument.has(key) || String(ref.id) === selectedReferenceId) {
+        byDocument.set(key, ref)
+      }
+    }
+    return Array.from(byDocument.values())
+  }, [references, selectedReferenceId])
+
+  useEffect(() => {
+    if (isOpen && selectedReferenceId !== undefined) {
+      document.getElementById(`ref-${messageId}-${selectedReferenceId}`)?.scrollIntoView({ block: 'nearest' })
+    }
+  }, [isOpen, messageId, selectedReferenceId])
 
   if (!isOpen) return null
 
@@ -255,6 +265,7 @@ export function SourcesPanel({
                 reference={ref}
                 index={idx}
                 messageId={messageId}
+                selected={String(ref.id) === selectedReferenceId}
               />
             ))}
           </div>
@@ -276,12 +287,13 @@ export function SourcesPanel({
  * Individual source item - Perplexity style
  */
 interface SourceItemProps {
+  selected: boolean
   reference: KnowledgeBaseReference
   index: number
   messageId: string | number
 }
 
-function SourceItem({ reference, index, messageId }: SourceItemProps) {
+function SourceItem({ reference, index, messageId, selected }: SourceItemProps) {
   const domain = getSourceDomain(reference)
   const title = getDocumentTitle(reference)
   const snippet = getSnippet(reference)
@@ -291,11 +303,13 @@ function SourceItem({ reference, index, messageId }: SourceItemProps) {
 
   return (
     <div
-      id={`ref-${messageId}-${index}`}
+      id={`ref-${messageId}-${reference.id}`}
+      aria-current={selected || undefined}
       className={cn(
         "px-5 py-3",
         "hover:bg-gray-50 dark:hover:bg-gray-800/50",
         "transition-colors duration-100",
+        selected && "ring-2 ring-inset ring-accent",
         url && "cursor-pointer",
         index > 0 && "border-t border-gray-100 dark:border-gray-800/50"
       )}
@@ -323,6 +337,7 @@ function SourceItem({ reference, index, messageId }: SourceItemProps) {
         {title}
       </h3>
 
+      <HotelSourceRating reference={reference} />
       {/* Snippet */}
       {snippet && (
         <p className="text-sm text-gray-500 dark:text-gray-400 leading-relaxed line-clamp-3">

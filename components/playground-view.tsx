@@ -866,7 +866,7 @@ export function PlaygroundView() {
 }
 
 function MessageBubble({ message, onOpenDocument, agent }: { message: Message, onOpenDocument?: (url: string) => void, agent?: KnowledgeAgent }) {
-  const [drawerOpen, setDrawerOpen] = useState(false)
+  const [sourceSelection, setSourceSelection] = useState<{ refId?: string } | null>(null)
   const isUser = message.role === 'user'
 
   // Get query text for the drawer context
@@ -903,8 +903,7 @@ function MessageBubble({ message, onOpenDocument, agent }: { message: Message, o
                       text={content.text}
                       references={message.references as any}
                       activity={message.activity as any}
-                      messageId={message.id}
-                      onActivate={() => setDrawerOpen(true)}
+                      onActivate={(_, ref) => setSourceSelection({ refId: String(ref.id) })}
                     />
                   </p>
                 )
@@ -928,15 +927,16 @@ function MessageBubble({ message, onOpenDocument, agent }: { message: Message, o
             <div className="mt-4 pt-4 border-t border-stroke-divider">
               <SourcesCountButton
                 references={message.references as any}
-                onClick={() => setDrawerOpen(true)}
+                onClick={() => setSourceSelection({})}
               />
             </div>
           )}
 
           {/* Sources Drawer */}
           <SourcesDrawer
-            isOpen={drawerOpen}
-            onClose={() => setDrawerOpen(false)}
+            isOpen={sourceSelection !== null}
+            selectedReferenceId={sourceSelection?.refId}
+            onClose={() => setSourceSelection(null)}
             references={message.references as any || []}
             activity={message.activity as any || []}
             query={queryText}

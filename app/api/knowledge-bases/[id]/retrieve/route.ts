@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { tokenManager } from '@/lib/token-manager';
+import { hydrateHotelRatings, prepareHotelRatingRequest } from '@/lib/hotelRatingFilter';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -77,14 +78,16 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
   try {
     const { id } = await context.params;
-    const url = `${ENDPOINT.trim().replace(/\/+$/, '')}/knowledgebases/${encodeURIComponent(id)}/retrieve?api-version=${encodeURIComponent(API_VERSION)}`;
+    const origin = ENDPOINT.trim().replace(/\/+$/, '');
+    const url = `${origin}/knowledgebases/${encodeURIComponent(id)}/retrieve?api-version=${encodeURIComponent(API_VERSION)}`;
     const aclHeader = request.headers.get('x-ms-query-source-authorization')
       ?? request.headers.get('x-ms-user-authorization');
+    const headers = { 'Content-Type': 'application/json', ...authHeaders,
+      ...(aclHeader ? { 'x-ms-query-source-authorization': aclHeader } : {}) };
+    const prepared = prepareHotelRatingRequest(id, body);
     const response = await fetch(url, {
       method: 'POST', cache: 'no-store', redirect: 'error', signal: request.signal,
-      headers: { 'Content-Type': 'application/json', ...authHeaders,
-        ...(aclHeader ? { 'x-ms-query-source-authorization': aclHeader } : {}) },
-      body: JSON.stringify(body),
+      headers, body: JSON.stringify(prepared.body),
     });
     const data: unknown = await response.json().catch(() => null);
     if (!response.ok) {
@@ -98,8 +101,14 @@ export async function POST(request: NextRequest, context: RouteContext) {
       });
     }
     if (!data || typeof data !== 'object' || Array.isArray(data)) return failure(502, 'KB_INVALID_RESPONSE');
-    // Keep the successful Azure response intact so comparison reuses the original snapshot.
-    return NextResponse.json(data, { headers: { 'Cache-Control': 'no-store' } });
+    const result = prepared.lookup ? await hydrateHotelRatings(data, prepared.lookup, async search => {
+      const docs = await fetch(`${origin}/indexes/hotels-sample/docs/search?api-version=${encodeURIComponent(API_VERSION)}`, {
+        method: 'POST', cache: 'no-store', redirect: 'error', signal: request.signal, headers, body: JSON.stringify(search),
+      });
+      return docs.ok ? docs.json() : null;
+    }) : data;
+    if (request.signal.aborted) return failure(499, 'KB_CANCELLED');
+    return NextResponse.json(result, { headers: { 'Cache-Control': 'no-store' } });
   } catch {
     return request.signal.aborted ? failure(499, 'KB_CANCELLED') : failure(502, 'KB_RETRIEVAL_FAILED');
   }

@@ -88,7 +88,7 @@ export function AnswerPreview({ answerText, references, className, onCitationCli
               {segment.citations.length > 0 && (
                 <span className="inline-flex gap-0.5 ml-0.5">
                   {segment.citations.map((refId) => {
-                    const ref = references.find(r => r.id === refId)
+                    const ref = references.find(r => String(r.id) === refId)
                     if (!ref) return null
                     
                     return (

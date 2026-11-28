@@ -3,8 +3,8 @@
 import React from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { KnowledgeBaseReference, KnowledgeBaseActivityRecord } from '@/types/knowledge-retrieval'
-import { CitationHoverCard, getShortDomainLabel, getDocumentName } from '@/components/citation-hover-card'
+import { KnowledgeBaseReference, KnowledgeBaseActivityRecord, mapCitationsToReferences } from '@/types/knowledge-retrieval'
+import { CitationHoverCard, getDocumentName } from '@/components/citation-hover-card'
 import { SourceKindIcon } from '@/components/source-kind-icon'
 import { cn } from '@/lib/utils'
 
@@ -21,8 +21,8 @@ export interface InlineCitationsTextProps {
   text: string
   references?: KnowledgeBaseReference[]
   activity?: KnowledgeBaseActivityRecord[]
-  messageId: string | number
-  onActivate?: (idx: number, ref?: KnowledgeBaseReference) => void
+  messageId?: string | number
+  onActivate?: (refId: number, ref: KnowledgeBaseReference) => void
   className?: string
 }
 
@@ -30,7 +30,6 @@ export const InlineCitationsText: React.FC<InlineCitationsTextProps> = ({
   text,
   references = [],
   activity = [],
-  messageId,
   onActivate,
   className
 }) => {
@@ -38,13 +37,14 @@ export const InlineCitationsText: React.FC<InlineCitationsTextProps> = ({
     if (!text) return null
 
     // Split text by [ref_id:N] markers, keeping delimiters
+    const citedReferences = mapCitationsToReferences(text, references)
     const parts = text.split(/(\[ref_id:\d+\])/g)
 
     return parts.map((part, i) => {
       const refMatch = part.match(/^\[ref_id:(\d+)\]$/)
       if (refMatch) {
-        const refIdx = parseInt(refMatch[1], 10)
-        const ref = references[refIdx]
+        const refId = refMatch[1]
+        const ref = citedReferences.get(refId)
 
         if (ref) {
           const activityEntry = activity.find((a: KnowledgeBaseActivityRecord) => a.id === ref.activitySource)
@@ -54,15 +54,7 @@ export const InlineCitationsText: React.FC<InlineCitationsTextProps> = ({
             <button
               key={`cite-${i}`}
               type="button"
-              onClick={() => {
-                if (onActivate) onActivate(refIdx, ref)
-                const el = document.getElementById(`ref-${messageId}-${refIdx}`)
-                if (el) {
-                  el.scrollIntoView({ behavior: 'smooth', block: 'center' })
-                  el.classList.add('ring-2', 'ring-accent', 'ring-offset-1')
-                  setTimeout(() => el.classList.remove('ring-2', 'ring-accent', 'ring-offset-1'), 1400)
-                }
-              }}
+              onClick={() => onActivate?.(Number(refId), ref)}
               aria-label={`View reference: ${documentName}`}
               className={cn(
                 "inline-flex items-center gap-1.5 align-baseline",
@@ -97,7 +89,7 @@ export const InlineCitationsText: React.FC<InlineCitationsTextProps> = ({
               key={`cite-${i}`}
               className="inline-flex items-center gap-1 ml-1 px-1.5 py-0.5 rounded bg-bg-subtle text-[10px] text-fg-subtle"
             >
-              [{refIdx + 1}]
+              [{Number(refId) + 1}]
             </span>
           )
         }
@@ -126,7 +118,7 @@ export const InlineCitationsText: React.FC<InlineCitationsTextProps> = ({
         </ReactMarkdown>
       )
     })
-  }, [text, references, activity, messageId, onActivate])
+  }, [text, references, activity, onActivate])
 
   return <div className={className}>{render}</div>
 }
